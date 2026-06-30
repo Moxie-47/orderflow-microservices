@@ -1,0 +1,111 @@
+spring:
+  application:
+    name: api-gateway
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+  cloud:
+    gateway:
+      globalcors:
+        corsConfigurations:
+          '[/**]':
+            allowedOrigins: "*"
+            allowedMethods: "*"
+            allowedHeaders: "*"
+      default-filters:
+        - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials
+      routes:
+        # ---- Auth: public, strict per-IP limit (brute-force guard) ----
+        - id: auth
+          uri: ${USER_SERVICE_URI:http://localhost:8085}
+          predicates:
+            - Path=/api/auth/**
+          filters:
+            - name: RateLimit
+              args:
+                keyType: IP
+                limit: 5
+                windowSeconds: 60
+
+        # ---- User profile: authenticated, per-user ----
+        - id: users
+          uri: ${USER_SERVICE_URI:http://localhost:8085}
+          predicates:
+            - Path=/api/users/**
+          filters:
+            - name: RateLimit
+              args:
+                keyType: USER
+                limit: 60
+                windowSeconds: 60
+
+        # ---- Orders: authenticated, tighter per-user limit ----
+        - id: orders
+          uri: ${ORDER_SERVICE_URI:http://localhost:8083}
+          predicates:
+            - Path=/api/orders/**
+          filters:
+            - name: RateLimit
+              args:
+                keyType: USER
+                limit: 10
+                windowSeconds: 60
+
+        # ---- Inventory: authenticated reads, per-user ----
+        - id: inventory
+          uri: ${INVENTORY_SERVICE_URI:http://localhost:8081}
+          predicates:
+            - Path=/api/inventory/**
+          filters:
+            - name: RateLimit
+              args:
+                keyType: USER
+                limit: 60
+                windowSeconds: 60
+
+        # ---- Notifications: authenticated reads, per-user ----
+        - id: notifications
+          uri: ${NOTIFICATION_SERVICE_URI:http://localhost:8084}
+          predicates:
+            - Path=/api/notifications/**
+          filters:
+            - name: RateLimit
+              args:
+                keyType: USER
+                limit: 60
+                windowSeconds: 60
+
+        # ---- Portfolio: authenticated, per-user ----
+        - id: portfolio
+          uri: ${PORTFOLIO_SERVICE_URI:http://localhost:8087}
+          predicates:
+            - Path=/api/portfolio/**
+          filters:
+            - name: RateLimit
+              args:
+                keyType: USER
+                limit: 60
+                windowSeconds: 60
+
+server:
+  port: 8080
+
+# Endpoints that do not require a valid JWT (everything else does)
+gateway:
+  public-paths:
+    - /api/auth/
+    - /actuator/
+
+jwt:
+  secret: ${JWT_SECRET:dev-secret-key-change-me-in-production-must-be-at-least-256-bits-long-for-hs256}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus,info
+  metrics:
+    export:
+      prometheus:
+        enabled: true

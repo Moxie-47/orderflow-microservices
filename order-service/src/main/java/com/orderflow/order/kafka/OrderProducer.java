@@ -11,11 +11,20 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class OrderProducer {
 
-    private static final String TOPIC = "order.created";
     private final KafkaTemplate<String, OrderEvent> kafkaTemplate;
 
     public void publishOrderCreated(OrderEvent event) {
-        kafkaTemplate.send(TOPIC, event.getOrderId().toString(), event);
+        kafkaTemplate.send("order.created", event.getOrderId().toString(), event);
         log.info("Published order.created for orderId={}", event.getOrderId());
+    }
+
+    public void publishOrderSettled(OrderEvent event) {
+        kafkaTemplate.send("order.settled", event.getOrderId().toString(), event);
+        log.info("Published order.settled for orderId={}", event.getOrderId());
+    }
+
+    public void publishOrderCancelled(OrderEvent event) {
+        kafkaTemplate.send("order.cancelled", event.getOrderId().toString(), event);
+        log.info("Published order.cancelled for orderId={}", event.getOrderId());
     }
 }

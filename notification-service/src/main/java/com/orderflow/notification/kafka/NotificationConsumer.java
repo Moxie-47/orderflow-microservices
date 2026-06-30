@@ -14,7 +14,10 @@ public class NotificationConsumer {
 
     private final NotificationService notificationService;
 
-    @KafkaListener(topics = {"order.confirmed", "order.failed"}, groupId = "notification-service-group")
+    @KafkaListener(
+        topics = {"order.confirmed", "order.failed", "order.settled", "order.cancelled"},
+        groupId = "notification-service-group"
+    )
     public void handleOrderEvent(OrderEvent event) {
         log.info("Received {} for orderId={}", event.getStatus(), event.getOrderId());
         notificationService.sendNotification(event);

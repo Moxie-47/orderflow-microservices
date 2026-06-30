@@ -15,15 +15,34 @@ import java.util.List;
 public class NotificationService {
 
     private final NotificationRepository notificationRepository;
+    private final SseRegistry sseRegistry;
 
     public void sendNotification(OrderEvent event) {
-        boolean confirmed = "CONFIRMED".equals(event.getStatus());
-        String type = confirmed ? "ORDER_CONFIRMED" : "ORDER_FAILED";
-        String message = confirmed
-                ? String.format("Your order for %s (qty: %d) has been confirmed. Total: ₹%.2f",
-                    event.getProductName(), event.getQuantity(), event.getAmount())
-                : String.format("Your order for %s failed. Reason: %s",
-                    event.getProductName(), event.getReason());
+        String type;
+        String message;
+
+        switch (event.getStatus()) {
+            case "SETTLED" -> {
+                type = "ORDER_SETTLED";
+                message = String.format("Your order for %s (qty: %d) has been settled. Total: ₹%.2f",
+                        event.getProductName(), event.getQuantity(), event.getAmount());
+            }
+            case "CANCELLED" -> {
+                type = "ORDER_CANCELLED";
+                message = String.format("Your order for %s has been cancelled.",
+                        event.getProductName());
+            }
+            case "CONFIRMED" -> {
+                type = "ORDER_OPEN";
+                message = String.format("Your order for %s (qty: %d) is now OPEN and awaiting settlement.",
+                        event.getProductName(), event.getQuantity());
+            }
+            default -> {
+                type = "ORDER_FAILED";
+                message = String.format("Your order for %s failed. Reason: %s",
+                        event.getProductName(), event.getReason());
+            }
+        }
 
         Notification notification = new Notification();
         notification.setOrderId(event.getOrderId());
@@ -32,7 +51,10 @@ public class NotificationService {
         notification.setMessage(message);
         notificationRepository.save(notification);
 
-        log.info("[NOTIFICATION] {} → {}: {}", type, event.getUserId(), message);
+        // Push immediately to any connected SSE client
+        sseRegistry.push(event.getUserId(), type, notification);
+
+        log.info("[NOTIFICATION] {} -> {}: {}", type, event.getUserId(), message);
     }
 
     public List<Notification> getRecentNotifications() {
